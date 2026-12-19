@@ -1,12 +1,15 @@
 name: GV Sanity Check
-description: Require STOP evidence and compare numeric metrics with a baseline.
+description: Verify signed STOP evidence and compare numeric metrics with a baseline.
 author: Will Shacklett
 inputs:
   metrics_file:
-    description: Path to the current JSON evidence in the workspace
+    description: Path to the two signed observations
     required: true
   baseline_file:
     description: Path to the trusted JSON baseline in the workspace
+    required: true
+  verifier_state:
+    description: Path to the verifier-owned SQLite state with an open Sanity challenge
     required: true
 runs:
   using: composite
@@ -16,4 +19,5 @@ runs:
       env:
         GV_METRICS: ${{ inputs.metrics_file }}
         GV_BASELINE: ${{ inputs.baseline_file }}
-      run: python3 -I "$GITHUB_ACTION_PATH/gv_check.py" "$GV_METRICS" "$GV_BASELINE"
+        GV_STATE: ${{ inputs.verifier_state }}
+      run: python3 -I "$GITHUB_ACTION_PATH/gv_check.py" "$GV_METRICS" "$GV_BASELINE" "$GV_STATE"
