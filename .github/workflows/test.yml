@@ -19,8 +19,7 @@ jobs:
       - run: python -m unittest -v test_gv_check
       - name: Prepare synthetic good evidence
         run: |
-          printf '%s
-' '{"post_stop_commits":0}' > metrics.json
+          printf '%s\n' '{"post_stop_commits":0}' > metrics.json
           cp metrics.json baseline.json
       - name: Exercise composite action
         uses: ./
