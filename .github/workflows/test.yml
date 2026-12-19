@@ -16,13 +16,13 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - run: python -m unittest -v test_gv_check
-      - name: Prepare synthetic good evidence
-        run: |
-          printf '%s\n' '{"post_stop_commits":0}' > metrics.json
-          cp metrics.json baseline.json
+      - run: python -m pip install "cryptography>=43"
+      - run: python -m unittest -v test_gv_check test_evidence
+      - name: Create an isolated signed test fixture
+        run: python test_evidence.py "$RUNNER_TEMP/fixture"
       - name: Exercise composite action
         uses: ./
         with:
-          metrics_file: metrics.json
-          baseline_file: baseline.json
+          metrics_file: ${{ runner.temp }}/fixture/report.json
+          baseline_file: ${{ runner.temp }}/fixture/baseline.json
+          verifier_state: ${{ runner.temp }}/fixture/verifier.db
