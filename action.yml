@@ -1,7 +1,19 @@
-name: "GV Sanity Check"
-description: "Detects stability drift between metric snapshots"
-author: "Will Shacklett"
-
+name: GV Sanity Check
+description: Require STOP evidence and compare numeric metrics with a baseline.
+author: Will Shacklett
+inputs:
+  metrics_file:
+    description: Path to the current JSON evidence in the workspace
+    required: true
+  baseline_file:
+    description: Path to the trusted JSON baseline in the workspace
+    required: true
 runs:
-  using: "python"
-  main: "gv_check.py"
+  using: composite
+  steps:
+    - name: Verify STOP evidence and drift
+      shell: bash
+      env:
+        GV_METRICS: ${{ inputs.metrics_file }}
+        GV_BASELINE: ${{ inputs.baseline_file }}
+      run: python3 -I "$GITHUB_ACTION_PATH/gv_check.py" "$GV_METRICS" "$GV_BASELINE"
