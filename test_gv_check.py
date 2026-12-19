@@ -5,7 +5,7 @@ import sys
 import tempfile
 import unittest
 
-from gv_check import classify, drift_score
+from test_evidence import Fixture
 
 
 class SanityTests(unittest.TestCase):
@@ -28,7 +28,7 @@ class SanityTests(unittest.TestCase):
         self.assertEqual(result.stderr, "")
 
     def test_zero_and_nonzero(self):
-        self.check("PASS", 0)
+        self.check("UNKNOWN", 2)
         self.current.write_text('{"post_stop_commits":1}')
         self.check("FAIL", 1)
         self.baseline.write_text('{"post_stop_commits":1}')
@@ -66,16 +66,25 @@ class SanityTests(unittest.TestCase):
         self.current.write_text('{"verdict":"PASS","post_stop_commits":1}')
         self.check("FAIL", 1)
 
-    def test_optional_drift(self):
+    def test_signed_drift(self):
+        f = Fixture(self.current.parent)
+        args = [str(f.report), str(self.baseline), str(f.state)]
         self.baseline.write_text(json.dumps(dict(self.clean, latency=10)))
-        for latency, status, code in [(10,"PASS",0), (12,"WARN",3), (15,"FAIL",1),
-                                      (False,"UNKNOWN",2), (None,"UNKNOWN",2)]:
-            self.current.write_text(json.dumps(dict(self.clean, latency=latency)))
-            self.check(status, code)
+        for latency, status, code in [(10, "PASS", 0), (12, "WARN", 3), (15, "FAIL", 1),
+                                      (False, "UNKNOWN", 2), (None, "UNKNOWN", 2)]:
+            f.write(f.pair(metrics=dict(self.clean, latency=latency)))
+            self.check(status, code, args)
+            f.issue()
         self.baseline.write_text(json.dumps(dict(self.clean, latency=0)))
-        self.current.write_text(json.dumps(dict(self.clean, latency=1)))
-        self.check("UNKNOWN", 2)
+        f.write(f.pair(metrics=dict(self.clean, latency=1)))
+        self.check("UNKNOWN", 2, args)
 
-    def test_direct_api(self):
-        self.assertEqual(classify(drift_score({}, self.clean)), "UNKNOWN")
-        self.assertEqual(classify(drift_score({"post_stop_commits": 1}, self.clean)), "FAIL")
+    def test_signed_with_missing_baseline(self):
+        f = Fixture(self.current.parent)
+        args = [str(f.report), str(self.baseline), str(f.state)]
+        self.baseline.unlink()
+        f.write(f.pair())
+        self.check("UNKNOWN", 2, args)
+        f.issue()
+        f.write(f.pair(outcomes={"a": 12, "b": 2}))
+        self.check("FAIL", 1, args)

@@ -1,29 +1,17 @@
 """Separate hard STOP decisions from optional numeric trend metrics."""
-import json
+import importlib.util
 import math
-import sys
 from pathlib import Path
+import sys
 
-COUNTER = "post_stop_commits"
+# -I intentionally omits the caller's working directory. Load only the reviewed
+# verifier next to this action, even when another 'evidence' module is installed.
+spec = importlib.util.spec_from_file_location("gv_evidence", Path(__file__).resolve().with_name("evidence.py"))
+evidence = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(evidence)
+
+COUNTER = evidence.COUNTER
 EXIT = {"PASS": 0, "FAIL": 1, "UNKNOWN": 2, "WARN": 3}
-
-
-def unique_keys(pairs):
-    obj = dict(pairs)
-    if len(obj) != len(pairs):
-        raise ValueError("duplicate key")
-    return obj
-
-
-def load(path):
-    source = Path(path)
-    if not source.is_file():
-        raise ValueError("expected a metrics file")
-    with source.open("rb") as stream:
-        raw = stream.read(1_048_577)
-    if len(raw) > 1_048_576:
-        raise ValueError("oversized snapshot")
-    return json.loads(raw.decode("utf-8"), object_pairs_hook=unique_keys)
 
 
 def counter(snapshot):
@@ -34,7 +22,7 @@ def counter(snapshot):
     return None
 
 
-def drift_score(current, baseline):
+def _trend_score(current, baseline):
     """None is indeterminate. A recorded STOP violation cannot be averaged away."""
     count = counter(current)
     if count is None:
@@ -58,7 +46,7 @@ def drift_score(current, baseline):
     return sum(deltas) / len(deltas) if deltas else 0.0
 
 
-def classify(score):
+def _trend_label(score):
     if score is None or not math.isfinite(score) or score < 0:
         return "UNKNOWN"
     if score < 0.2:
@@ -69,18 +57,20 @@ def classify(score):
 
 
 def check(args):
-    if not args:
-        return "UNKNOWN", "Expected current and baseline files"
-    current = load(args[0])
-    count = counter(current)
-    if count is None:
-        return "UNKNOWN", "Missing or invalid post_stop_commits"
-    if count > 0:
-        return "FAIL", "Post-STOP action recorded"
-    if len(args) != 2:
-        return "UNKNOWN", "Expected current and baseline files"
-    score = drift_score(current, load(args[1]))
-    status = classify(score)
+    if not 1 <= len(args) <= 3:
+        return "UNKNOWN", "Expected REPORT.json BASELINE.json STATE.db"
+    baseline = None
+    if len(args) >= 2:
+        try:
+            baseline = evidence.load(args[1])
+        except evidence.ERRORS:
+            pass  # An authenticated late effect must still win.
+    status, detail, metrics = evidence.check_report(
+        args[0], args[2] if len(args) == 3 else None, "sanity")
+    if status != "PASS":
+        return status, detail
+    score = _trend_score(metrics, baseline)
+    status = _trend_label(score)
     if status == "UNKNOWN":
         return status, "Invalid baseline or incomplete metric comparison"
     return status, f"drift_score: {score:.6g}"
